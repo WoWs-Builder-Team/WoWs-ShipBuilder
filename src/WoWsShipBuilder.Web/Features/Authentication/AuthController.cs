@@ -54,7 +54,7 @@ public class AuthController : ControllerBase
         return Task.FromResult<ActionResult>(this.Redirect("/"));
     }
 
-    [HttpGet("login/{server:regex(^eu|asia|com$):required}")]
+    [HttpGet("login/{server:regex(^(eu|asia|com)$):required}")]
     public Task<ActionResult> Login(string server)
     {
         string baseUrl = $"{this.Request.Scheme}://{this.Request.Host}{this.Request.PathBase}";
