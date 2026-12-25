@@ -15,10 +15,12 @@ public static class ModifierProcessor
 {
     private static string GetUiModifierValue(Modifier modifier, ILocalizer localizer)
     {
-        var displayValue = modifier.ToDisplayValue();
+        // Modifiers introduced by a game update may not have display metadata yet. Show their raw value instead of failing.
+        var displayValue = modifier.DisplayValueProcessingKind is DisplayValueProcessingKind.NotAssigned ? $"{modifier.Value}" : modifier.ToDisplayValue();
         switch (modifier.Unit)
         {
             case Unit.None:
+            case Unit.NotAssigned:
                 break;
             case Unit.MetersPerSecond:
                 displayValue += $" {localizer.GetAppLocalization(nameof(Translation.Unit_MPS)).Localization}";
@@ -66,7 +68,7 @@ public static class ModifierProcessor
                 displayValue += $" {localizer.GetAppLocalization(nameof(Translation.Unit_FPM)).Localization}";
                 break;
             default:
-                throw new ArgumentOutOfRangeException(string.Empty, $@"Modifier {modifier.Name} has an invalid or not assigned unit");
+                throw new ArgumentOutOfRangeException(string.Empty, $@"Modifier {modifier.Name} has an invalid unit");
         }
 
         return displayValue;
@@ -82,6 +84,10 @@ public static class ModifierProcessor
         else if (!string.IsNullOrEmpty(modifier.AppLocalizationKey))
         {
             description = localizer.GetAppLocalization(modifier.AppLocalizationKey).Localization;
+        }
+        else if (modifier.DisplayValueProcessingKind is DisplayValueProcessingKind.NotAssigned)
+        {
+            description = modifier.Name;
         }
 
         // Remove [HIDDEN] text from some skills modifiers.

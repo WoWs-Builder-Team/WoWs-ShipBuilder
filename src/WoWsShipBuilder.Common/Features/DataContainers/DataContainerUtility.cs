@@ -19,22 +19,22 @@ public static class DataContainerUtility
 
     public static decimal ApplyModifiers(this List<Modifier> modifierList, string propertySelector, decimal initialValue)
     {
-        return modifierList.FindAll(x => x.AffectedProperties.Contains(propertySelector)).Aggregate(initialValue, (total, current) => current.ApplyModifier(total));
+        return modifierList.FindAll(x => IsApplicable(x, propertySelector)).Aggregate(initialValue, (total, current) => current.ApplyModifier(total));
     }
 
     public static decimal ApplyModifiers(this ImmutableList<Modifier> modifierList, string propertySelector, decimal initialValue)
     {
-        return modifierList.FindAll(x => x.AffectedProperties.Contains(propertySelector)).Aggregate(initialValue, (total, current) => current.ApplyModifier(total));
+        return modifierList.FindAll(x => IsApplicable(x, propertySelector)).Aggregate(initialValue, (total, current) => current.ApplyModifier(total));
     }
 
     public static int ApplyModifiers(this List<Modifier> modifierList, string propertySelector, int initialValue)
     {
-        return modifierList.FindAll(x => x.AffectedProperties.Contains(propertySelector)).Aggregate(initialValue, (total, current) => current.ApplyModifier(total));
+        return modifierList.FindAll(x => IsApplicable(x, propertySelector)).Aggregate(initialValue, (total, current) => current.ApplyModifier(total));
     }
 
     public static int ApplyModifiers(this ImmutableList<Modifier> modifierList, string propertySelector, int initialValue)
     {
-        return modifierList.FindAll(x => x.AffectedProperties.Contains(propertySelector)).Aggregate(initialValue, (total, current) => current.ApplyModifier(total));
+        return modifierList.FindAll(x => IsApplicable(x, propertySelector)).Aggregate(initialValue, (total, current) => current.ApplyModifier(total));
     }
 
     public static void UpdateConsumableModifierValue(this List<Modifier> consumableModifierList, ImmutableList<Modifier> modifierList, string propertySelector, string modifierName)
@@ -48,5 +48,13 @@ public static class DataContainerUtility
 
         consumableModifierList.Remove(modifier);
         consumableModifierList.Add(new Modifier(modifier.Name, newValue, "", modifier));
+    }
+
+    /// <summary>
+    /// Checks whether a modifier affects the specified property. Modifiers without an assigned processing kind are ignored because there is no way to know how to apply them.
+    /// </summary>
+    private static bool IsApplicable(Modifier modifier, string propertySelector)
+    {
+        return modifier.ValueProcessingKind is not ValueProcessingKind.NotAssigned && modifier.AffectedProperties.Contains(propertySelector);
     }
 }
