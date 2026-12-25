@@ -2291,4 +2291,7 @@ You can use the Change builds button to manage the builds of single ships. You c
   <data name="ShipStats_InstantDamage" xml:space="preserve">
     <value>Instant damage vs. planes of</value>
   </data>
+  <data name="Build_UnavailableSkillsSkipped" xml:space="preserve">
+    <value>The build contains captain skills that are not available anymore. They were not loaded.</value>
+  </data>
 </root>

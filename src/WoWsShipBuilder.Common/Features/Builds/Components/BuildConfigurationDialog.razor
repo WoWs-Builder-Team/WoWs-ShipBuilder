@@ -273,6 +273,12 @@
             {
                 vm.ConsumableViewModel.ConsumableSlots[slot].ConsumableActivated = true;
             }
+
+            if (!vm.CaptainSkillSelectorViewModel.UnavailableSkillNumbers.IsEmpty)
+            {
+                Snackbar.Add(Localizer.SimpleAppLocalization(nameof(Translation.Build_UnavailableSkillsSkipped)), Severity.Warning);
+            }
+
             return vm;
         }
     }

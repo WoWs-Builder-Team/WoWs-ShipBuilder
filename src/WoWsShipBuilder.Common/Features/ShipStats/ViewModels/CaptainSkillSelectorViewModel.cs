@@ -180,6 +180,11 @@ public partial class CaptainSkillSelectorViewModel : ReactiveObject, IBuildCompo
     public bool IsModified => this.SkillOrderList.Any();
 
     /// <summary>
+    /// Gets the numbers of the skills that were skipped by <see cref="LoadBuild"/> because they are not available for the current ship class.
+    /// </summary>
+    public ImmutableArray<int> UnavailableSkillNumbers { get; private set; } = [];
+
+    /// <summary>
     /// Gets or sets a value indicating whether the hp bar slider for adrenaline rush should be shown.
     /// </summary>
     public bool ShowArHpSelection
@@ -438,10 +443,17 @@ public partial class CaptainSkillSelectorViewModel : ReactiveObject, IBuildCompo
             this.SelectedCaptain = captain ?? this.CaptainList![0];
         }
 
+        // Skills may be removed or changed by a game update, so a build can contain skills that do not exist for the current ship class anymore.
         var skills = selectedSkills
-            .Select(skillId => this.SelectedCaptain!.Skills.First(captainSkill => captainSkill.Value.SkillNumber == skillId))
-            .Select(pair => pair.Value);
-        this.SkillOrderList.AddRange(skills);
+            .Select(skillId => (SkillId: skillId, this.SkillList!.Values.FirstOrDefault(skillItem => skillItem.Skill.SkillNumber == skillId)?.Skill))
+            .ToList();
+        this.UnavailableSkillNumbers = [.. skills.Where(entry => entry.Skill is null).Select(entry => entry.SkillId)];
+        if (!this.UnavailableSkillNumbers.IsEmpty)
+        {
+            this.logger.LogInformation("Skipping skills that are not available for class {ShipClass}: {SkillNumbers}", this.currentClass, string.Join(", ", this.UnavailableSkillNumbers));
+        }
+
+        this.SkillOrderList.AddRange(skills.Select(entry => entry.Skill).OfType<Skill>());
         this.AssignedPoints = this.SkillOrderList.Sum(skill => skill.Tiers.First(t => t.ShipClass == this.currentClass).Tier + 1);
         this.ReorderSkillList();
         foreach (var skill in this.SkillOrderList)

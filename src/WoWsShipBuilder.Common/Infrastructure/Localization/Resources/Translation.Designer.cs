@@ -369,6 +369,15 @@ namespace WoWsShipBuilder.Infrastructure.Localization.Resources {
         }
         
         /// <summary>
+        ///   Looks up a localized string similar to The build contains captain skills that are not available anymore. They were not loaded..
+        /// </summary>
+        public static string Build_UnavailableSkillsSkipped {
+            get {
+                return ResourceManager.GetString("Build_UnavailableSkillsSkipped", resourceCulture);
+            }
+        }
+        
+        /// <summary>
         ///   Looks up a localized string similar to Activate special ability.
         /// </summary>
         public static string BuildConfigurationDialog_ActivateSpecialAbility {
