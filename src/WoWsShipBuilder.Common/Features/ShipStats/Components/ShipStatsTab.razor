@@ -222,6 +222,11 @@ else if (ViewModel is not null)
             BuildName = Build?.BuildName ?? string.Empty;
             Build = null;
             shipChanged = true;
+            if (!vm.CaptainSkillSelectorViewModel.UnavailableSkillNumbers.IsEmpty)
+            {
+                Snackbar.Add(Localizer.SimpleAppLocalization(nameof(Translation.Build_UnavailableSkillsSkipped)), Severity.Warning);
+            }
+
             return vm;
         }
     }
