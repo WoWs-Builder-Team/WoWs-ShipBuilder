@@ -22,6 +22,11 @@ public class AuthenticationService
 
     public async Task<bool> VerifyToken(string accountId, string accessToken)
     {
+        if (string.IsNullOrEmpty(accessToken))
+        {
+            return false;
+        }
+
         long numericId = long.Parse(accountId, CultureInfo.InvariantCulture);
         string server = numericId switch
         {
@@ -32,7 +37,8 @@ public class AuthenticationService
         };
 
         this.logger.LogInformation("Verifying access token for account {}", accountId);
-        var checkUrl = @$"https://api.worldofwarships.{server}/wows/account/info/?application_id={this.options.WgApiKey}&account_id={accountId}&access_token={accessToken}&fields=private";
+        string requestedId = numericId.ToString(CultureInfo.InvariantCulture);
+        var checkUrl = @$"https://api.worldofwarships.{server}/wows/account/info/?application_id={this.options.WgApiKey}&account_id={requestedId}&access_token={Uri.EscapeDataString(accessToken)}&fields=private";
         var request = new HttpRequestMessage(HttpMethod.Get, checkUrl);
         var response = await this.client.SendAsync(request);
 
@@ -41,9 +47,12 @@ public class AuthenticationService
             var responseData = await response.Content.ReadFromJsonAsync<WgResponse>();
             if (responseData is not null && responseData.Status.Equals("ok", StringComparison.Ordinal))
             {
-                var privateData = responseData.Data.FirstOrDefault().Value?.Private;
-                this.logger.LogInformation("Token-verification for account {} successful", accountId);
-                return privateData is not null && privateData.Count != 0;
+                // Private data is only returned for the account that owns the token, so it has to be read from the entry of the requested account.
+                if (responseData.Data.TryGetValue(requestedId, out var accountData) && accountData?.Private is { Count: > 0 })
+                {
+                    this.logger.LogInformation("Token-verification for account {} successful", accountId);
+                    return true;
+                }
             }
         }
 
