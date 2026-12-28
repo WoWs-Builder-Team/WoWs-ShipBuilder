@@ -60,12 +60,16 @@ CultureInfo.DefaultThreadCurrentUICulture = culture;
 Thread.CurrentThread.CurrentCulture = culture;
 Thread.CurrentThread.CurrentUICulture = culture;
 
-var dataInitializer = app.Services.GetRequiredService<DataInitializer>();
-await dataInitializer.InitializeData();
-
 try
 {
+    var dataInitializer = app.Services.GetRequiredService<DataInitializer>();
+    await dataInitializer.InitializeData();
     await app.RunAsync();
+}
+catch (GameDataLoadException e)
+{
+    app.Logger.LogCritical(e, "Refusing to start with incomplete game data");
+    throw;
 }
 finally
 {

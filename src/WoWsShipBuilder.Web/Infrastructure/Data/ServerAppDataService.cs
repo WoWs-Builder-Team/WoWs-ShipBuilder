@@ -67,6 +67,7 @@ public class ServerAppDataService : IAppDataService
         });
         var files = onlineVersionInfo.Categories.SelectMany(category => category.Value.Select(file => (category.Key, file.FileName))).ToList();
         await this.awsClient.DownloadFiles(this.options.Server, files);
+        this.ValidateLoadedData(onlineVersionInfo);
         Helpers.InitializeShipSelectorDataStructure();
         this.logger.LogInformation("Finished fetching data");
     }
@@ -98,7 +99,28 @@ public class ServerAppDataService : IAppDataService
             }
         }
 
+        this.ValidateLoadedData(localVersionInfo);
         Helpers.InitializeShipSelectorDataStructure();
+    }
+
+    /// <summary>
+    /// Refuses incomplete game data, which would otherwise only show up as errors on the affected ship pages.
+    /// </summary>
+    /// <param name="loadedVersionInfo">The version info the data was loaded from.</param>
+    /// <exception cref="GameDataLoadException">Occurs if files are missing or ship summaries and ships do not match.</exception>
+    private void ValidateLoadedData(VersionInfo loadedVersionInfo)
+    {
+        List<string> missingData = GameDataValidator.FindMissingData(loadedVersionInfo);
+        if (missingData.Count > 0)
+        {
+            throw new GameDataLoadException($"The game data is incomplete, found {missingData.Count} problem(s):{Environment.NewLine}{string.Join(Environment.NewLine, missingData)}");
+        }
+
+        List<string> missingReferences = GameDataValidator.FindMissingReferences();
+        if (missingReferences.Count > 0)
+        {
+            this.logger.LogError("Found {Count} missing projectile reference(s), the pages of these ships will fail:{NewLine}{Problems}", missingReferences.Count, Environment.NewLine, string.Join(Environment.NewLine, missingReferences));
+        }
     }
 
     public async Task<VersionInfo?> GetCurrentVersionInfo(ServerType serverType)
