@@ -20,25 +20,36 @@ public class AuthenticationService
         this.options = options.Value;
     }
 
-    public async Task<bool> VerifyToken(string accountId, string accessToken)
+    /// <summary>
+    /// Checks with Wargaming that the access token belongs to the account.
+    /// </summary>
+    /// <param name="accountId">The account id returned by the login.</param>
+    /// <param name="accessToken">The access token returned by the login.</param>
+    /// <returns>The verified account with its nickname as Wargaming reports it, or <see langword="null"/> if the token is not valid for the account.</returns>
+    public async Task<VerifiedAccount?> VerifyToken(string? accountId, string? accessToken)
     {
-        if (string.IsNullOrEmpty(accessToken))
+        if (string.IsNullOrEmpty(accessToken) || !long.TryParse(accountId, NumberStyles.None, CultureInfo.InvariantCulture, out long numericId))
         {
-            return false;
+            return null;
         }
 
-        long numericId = long.Parse(accountId, CultureInfo.InvariantCulture);
-        string server = numericId switch
+        string? server = numericId switch
         {
             > 500_000_000 and < 1_000_000_000 => "eu",
             > 1_000_000_000 and < 2_000_000_000 => "com",
             > 2_000_000_000 => "asia",
-            _ => throw new InvalidOperationException("unsupported account id range"),
+            _ => null,
         };
+
+        if (server is null)
+        {
+            this.logger.LogInformation("Rejected login for unsupported account id {AccountId}", numericId);
+            return null;
+        }
 
         this.logger.LogInformation("Verifying access token for account {}", accountId);
         string requestedId = numericId.ToString(CultureInfo.InvariantCulture);
-        var checkUrl = @$"https://api.worldofwarships.{server}/wows/account/info/?application_id={this.options.WgApiKey}&account_id={requestedId}&access_token={Uri.EscapeDataString(accessToken)}&fields=private";
+        var checkUrl = @$"https://api.worldofwarships.{server}/wows/account/info/?application_id={this.options.WgApiKey}&account_id={requestedId}&access_token={Uri.EscapeDataString(accessToken)}&fields=private,nickname";
         var request = new HttpRequestMessage(HttpMethod.Get, checkUrl);
         var response = await this.client.SendAsync(request);
 
@@ -51,13 +62,13 @@ public class AuthenticationService
                 if (responseData.Data.TryGetValue(requestedId, out var accountData) && accountData?.Private is { Count: > 0 })
                 {
                     this.logger.LogInformation("Token-verification for account {} successful", accountId);
-                    return true;
+                    return new(requestedId, string.IsNullOrWhiteSpace(accountData.Nickname) ? requestedId : accountData.Nickname);
                 }
             }
         }
 
         this.logger.LogInformation("Token-verification for account {} failed", accountId);
-        return false;
+        return null;
     }
 
     public ClaimsPrincipal CreatePrincipalForUser(string accessToken, string accountId, string nickname)
@@ -83,3 +94,10 @@ public class AuthenticationService
         return new(identity);
     }
 }
+
+/// <summary>
+/// An account whose access token was verified with Wargaming.
+/// </summary>
+/// <param name="AccountId">The account id.</param>
+/// <param name="Nickname">The nickname reported by Wargaming.</param>
+public sealed record VerifiedAccount(string AccountId, string Nickname);

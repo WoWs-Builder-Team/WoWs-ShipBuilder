@@ -15,4 +15,7 @@ internal sealed class Data
 {
     [JsonPropertyName("private")]
     public Dictionary<string, object>? Private { get; set; }
+
+    [JsonPropertyName("nickname")]
+    public string? Nickname { get; set; }
 }

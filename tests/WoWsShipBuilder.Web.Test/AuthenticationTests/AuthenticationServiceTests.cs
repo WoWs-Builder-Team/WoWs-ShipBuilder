@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Net.Http;
 using System.Threading.Tasks;
 using FluentAssertions;
@@ -21,45 +21,71 @@ public class AuthenticationServiceTests
     private const string AccountInfoUrl = "https://api.worldofwarships.eu/wows/account/info/";
 
     [Test]
-    public async Task VerifyToken_PrivateDataForRequestedAccount_ReturnsTrue()
+    public async Task VerifyToken_PrivateDataForRequestedAccount_ReturnsAccountWithNickname()
     {
-        var service = CreateService($$"""{ "status": "ok", "data": { "{{AccountId}}": { "private": { "gold": 1 } } } }""");
+        var service = CreateService($$"""{ "status": "ok", "data": { "{{AccountId}}": { "nickname": "Captain", "private": { "gold": 1 } } } }""");
 
-        bool result = await service.VerifyToken(AccountId, "token");
+        var result = await service.VerifyToken(AccountId, "token");
 
-        result.Should().BeTrue();
+        result.Should().Be(new VerifiedAccount(AccountId, "Captain"));
     }
 
     [Test]
-    public async Task VerifyToken_PrivateDataForDifferentAccount_ReturnsFalse()
+    public async Task VerifyToken_NoNickname_AccountIdUsedAsNickname()
+    {
+        var service = CreateService($$"""{ "status": "ok", "data": { "{{AccountId}}": { "private": { "gold": 1 } } } }""");
+
+        var result = await service.VerifyToken(AccountId, "token");
+
+        result.Should().Be(new VerifiedAccount(AccountId, AccountId));
+    }
+
+    [TestCase(null)]
+    [TestCase("")]
+    [TestCase("abc")]
+    [TestCase("-500000001")]
+    [TestCase("123")]
+    public async Task VerifyToken_InvalidAccountId_ReturnsNullWithoutRequest(string? accountId)
+    {
+        var mockHttp = new MockHttpMessageHandler();
+        var request = mockHttp.When(HttpMethod.Get, AccountInfoUrl).Respond("application/json", "{}");
+
+        var result = await CreateService(mockHttp).VerifyToken(accountId, "token");
+
+        result.Should().BeNull();
+        mockHttp.GetMatchCount(request).Should().Be(0);
+    }
+
+    [Test]
+    public async Task VerifyToken_PrivateDataForDifferentAccount_ReturnsNull()
     {
         var service = CreateService($$"""{ "status": "ok", "data": { "{{OtherAccountId}}": { "private": { "gold": 1 } } } }""");
 
-        bool result = await service.VerifyToken(AccountId, "token");
+        var result = await service.VerifyToken(AccountId, "token");
 
-        result.Should().BeFalse();
+        result.Should().BeNull();
     }
 
     [TestCase("""{ "private": null }""")]
     [TestCase("""{ "private": {} }""")]
     [TestCase("null")]
-    public async Task VerifyToken_NoPrivateDataForRequestedAccount_ReturnsFalse(string accountData)
+    public async Task VerifyToken_NoPrivateDataForRequestedAccount_ReturnsNull(string accountData)
     {
         var service = CreateService($$"""{ "status": "ok", "data": { "{{AccountId}}": {{accountData}} } }""");
 
-        bool result = await service.VerifyToken(AccountId, "token");
+        var result = await service.VerifyToken(AccountId, "token");
 
-        result.Should().BeFalse();
+        result.Should().BeNull();
     }
 
     [Test]
-    public async Task VerifyToken_ErrorResponse_ReturnsFalse()
+    public async Task VerifyToken_ErrorResponse_ReturnsNull()
     {
         var service = CreateService("""{ "status": "error", "error": { "message": "INVALID_ACCESS_TOKEN" } }""");
 
-        bool result = await service.VerifyToken(AccountId, "token");
+        var result = await service.VerifyToken(AccountId, "token");
 
-        result.Should().BeFalse();
+        result.Should().BeNull();
     }
 
     [Test]
@@ -79,18 +105,18 @@ public class AuthenticationServiceTests
         await CreateService(mockHttp).VerifyToken(AccountId, token);
 
         requestUri.Should().NotBeNull();
-        requestUri!.Query.Should().Be($"?application_id=key&account_id={AccountId}&access_token=a%26b%3Dc%23d&fields=private");
+        requestUri!.Query.Should().Be($"?application_id=key&account_id={AccountId}&access_token=a%26b%3Dc%23d&fields=private,nickname");
     }
 
     [Test]
-    public async Task VerifyToken_MissingToken_ReturnsFalseWithoutRequest()
+    public async Task VerifyToken_MissingToken_ReturnsNullWithoutRequest()
     {
         var mockHttp = new MockHttpMessageHandler();
         var request = mockHttp.When(HttpMethod.Get, AccountInfoUrl).Respond("application/json", "{}");
 
-        bool result = await CreateService(mockHttp).VerifyToken(AccountId, string.Empty);
+        var result = await CreateService(mockHttp).VerifyToken(AccountId, string.Empty);
 
-        result.Should().BeFalse();
+        result.Should().BeNull();
         mockHttp.GetMatchCount(request).Should().Be(0);
     }
 
