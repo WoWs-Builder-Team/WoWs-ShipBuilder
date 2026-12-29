@@ -1,13 +1,17 @@
-﻿using Microsoft.Extensions.Options;
+﻿using System.Collections.Concurrent;
+using Microsoft.Extensions.Options;
 using WoWsShipBuilder.DataStructures.Versioning;
 using WoWsShipBuilder.Infrastructure.ApplicationData;
 using WoWsShipBuilder.Infrastructure.GameData;
 using WoWsShipBuilder.Infrastructure.HttpClients;
+using WoWsShipBuilder.Web.Infrastructure.Data;
 
 namespace WoWsShipBuilder.Web.Infrastructure;
 
 public class ServerAwsClient : IAwsClient
 {
+    private const int MaxDownloadAttempts = 3;
+
     private readonly ILogger logger;
 
     private readonly HttpClient httpClient;
@@ -21,6 +25,11 @@ public class ServerAwsClient : IAwsClient
         this.logger = logger;
     }
 
+    /// <summary>
+    /// Gets the delay before the first retry of a failed download. Later retries wait longer.
+    /// </summary>
+    public TimeSpan RetryDelay { get; init; } = TimeSpan.FromSeconds(1);
+
     public async Task<VersionInfo> DownloadVersionInfo(ServerType serverType)
     {
         var url = @$"{this.options.Host}/api/{serverType.StringName()}/VersionInfo.json";
@@ -33,6 +42,7 @@ public class ServerAwsClient : IAwsClient
         var taskList = new List<Task>();
         int totalFiles = relativeFilePaths.Count;
         var finished = 0;
+        var failedFiles = new ConcurrentBag<string>();
         IProgress<int> progress = new Progress<int>(update =>
         {
             finished += update;
@@ -44,13 +54,9 @@ public class ServerAwsClient : IAwsClient
             Uri uri = string.IsNullOrWhiteSpace(category) ? new(baseUrl + fileName) : new(baseUrl + $"{category}/{fileName}");
             var task = Task.Run(async () =>
             {
-                try
+                if (!await this.TryDownloadFileAsync(uri, category, fileName))
                 {
-                    await this.DownloadFileAsync(uri, category, fileName);
-                }
-                catch (HttpRequestException e)
-                {
-                    this.logger.LogWarning(e, "Encountered an exception while downloading a file with uri {Uri}", uri);
+                    failedFiles.Add(string.IsNullOrWhiteSpace(category) ? fileName : $"{category}/{fileName}");
                 }
 
                 progress.Report(1);
@@ -58,14 +64,40 @@ public class ServerAwsClient : IAwsClient
             taskList.Add(task);
         }
 
-        // TODO: handle exceptions all at one place
         await Task.WhenAll(taskList);
+        if (!failedFiles.IsEmpty)
+        {
+            throw new GameDataLoadException($"Unable to download {failedFiles.Count} game data file(s): {string.Join(", ", failedFiles.Order(StringComparer.Ordinal))}");
+        }
     }
 
     public async Task<Dictionary<string, string>> DownloadLocalization(string language, ServerType serverType)
     {
         string baseUrl = @$"{this.options.Host}/api/{serverType.StringName()}/";
         return await this.httpClient.GetFromJsonAsync<Dictionary<string, string>>($"{baseUrl}Localization/{language}.json") ?? throw new InvalidOperationException();
+    }
+
+    private async Task<bool> TryDownloadFileAsync(Uri uri, string category, string fileName)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await this.DownloadFileAsync(uri, category, fileName);
+                return true;
+            }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+            {
+                if (attempt >= MaxDownloadAttempts)
+                {
+                    this.logger.LogError(e, "Unable to download {Uri} after {Attempts} attempts", uri, attempt);
+                    return false;
+                }
+
+                this.logger.LogWarning(e, "Download of {Uri} failed on attempt {Attempt}, retrying", uri, attempt);
+                await Task.Delay(this.RetryDelay * attempt);
+            }
+        }
     }
 
     private async Task DownloadFileAsync(Uri uri, string category, string fileName)
