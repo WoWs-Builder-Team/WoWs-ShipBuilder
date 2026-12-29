@@ -474,9 +474,9 @@
 
     private async Task LoadBuild()
     {
-        if (!string.IsNullOrEmpty(LinkShorteningOptions.Value.Domain) && buildString.Contains(LinkShorteningOptions.Value.Domain + '/'))
+        if (BuildValidation.TryGetShortLink(buildString, LinkShorteningOptions.Value.Domain, out var shortLink))
         {
-            var fullUrl = await BuildValidation.RetrieveLongUrlFromShortLink(buildString) ?? string.Empty;
+            var fullUrl = await BuildValidation.RetrieveLongUrlFromShortLink(shortLink) ?? string.Empty;
             buildString = fullUrl;
         }
 
