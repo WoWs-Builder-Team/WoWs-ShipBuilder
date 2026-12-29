@@ -1,4 +1,4 @@
-using System.Collections.Immutable;
+﻿using System.Collections.Immutable;
 using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
@@ -18,6 +18,13 @@ public class Build
     public const string DefaultBuildName = "---";
 
     internal const int CurrentBuildVersion = 4;
+
+    /// <summary>
+    /// The maximum length of a build string and of its decompressed content. Real builds are far below 2,000 characters.
+    /// </summary>
+    internal const int MaxBuildStringLength = 32 * 1024;
+
+    private const int MaxLoggedBuildStringLength = 500;
 
     private const char ListSeparator = ',';
 
@@ -97,6 +104,12 @@ public class Build
     public static Build CreateBuildFromString(string buildString, ILogger? logger = null)
     {
         var effectiveLogger = logger ?? Logging.Logger;
+        if (buildString.Length > MaxBuildStringLength)
+        {
+            effectiveLogger.LogWarning("Rejected a build string with {Length} characters, the limit is {Limit}", buildString.Length, MaxBuildStringLength);
+            throw new FormatException("Invalid build string format");
+        }
+
         try
         {
             Build build;
@@ -107,7 +120,7 @@ public class Build
                 using var inputStream = new MemoryStream(decodedOutput);
                 using var gzip = new DeflateStream(inputStream, CompressionMode.Decompress);
                 using var reader = new StreamReader(gzip, System.Text.Encoding.UTF8);
-                string buildJson = reader.ReadToEnd();
+                string buildJson = ReadToEndWithLimit(reader, MaxBuildStringLength);
                 build = JsonSerializer.Deserialize<Build>(buildJson, AppConstants.JsonSerializerOptions) ?? throw new InvalidOperationException("Failed to deserialize build object from string");
             }
             else if (buildString.StartsWith('{') && buildString.EndsWith('}'))
@@ -123,12 +136,33 @@ public class Build
         }
         catch (Exception e)
         {
-            effectiveLogger.LogWarning(e, "The string {BuildString} is not in a valid format for a Build object", buildString);
+            effectiveLogger.LogWarning(e, "The string {BuildString} is not in a valid format for a Build object", buildString.Length > MaxLoggedBuildStringLength ? buildString[..MaxLoggedBuildStringLength] + "..." : buildString);
             throw new FormatException("Invalid build string format", e);
         }
     }
 
     public static Build UpgradeBuild(Build oldBuild) => UpgradeBuild(oldBuild, Logging.Logger);
+
+    /// <summary>
+    /// Reads at most <paramref name="maxLength"/> characters, so that a small compressed string cannot expand into a huge one.
+    /// </summary>
+    private static string ReadToEndWithLimit(TextReader reader, int maxLength)
+    {
+        var buffer = new char[maxLength + 1];
+        var length = 0;
+        int read;
+        while (length < buffer.Length && (read = reader.Read(buffer, length, buffer.Length - length)) > 0)
+        {
+            length += read;
+        }
+
+        if (length > maxLength)
+        {
+            throw new InvalidDataException($"The decompressed build is longer than {maxLength} characters");
+        }
+
+        return new(buffer, 0, length);
+    }
 
     internal static Build CreateFromShortString(string shortBuildString)
     {
