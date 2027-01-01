@@ -39,6 +39,8 @@ if (!app.Environment.IsDevelopment())
     app.UseExceptionHandler("/Error", createScopeForErrors: true);
 }
 
+// Before the HTTPS redirection, so that the internal port can be scraped over plain HTTP.
+app.UseShipBuilderMetrics();
 app.UseHttpsRedirection();
 
 app.UseRouting();
@@ -47,7 +49,6 @@ app.UseShipBuilderAuth();
 app.UseAntiforgery();
 
 app.MapControllers();
-app.MapPrometheusScrapingEndpoint();
 
 app.MapStaticAssets();
 app.MapRazorComponents<App>()
