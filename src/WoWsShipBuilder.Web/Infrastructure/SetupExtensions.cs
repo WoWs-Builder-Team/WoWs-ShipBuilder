@@ -8,6 +8,7 @@ using Sentry;
 using WoWsShipBuilder.Features.LinkShortening;
 using WoWsShipBuilder.Infrastructure.ApplicationData;
 using WoWsShipBuilder.Infrastructure.Utility;
+using WoWsShipBuilder.Web.Infrastructure.Metrics;
 using LogLevel = NLog.LogLevel;
 
 namespace WoWsShipBuilder.Web.Infrastructure;
@@ -46,6 +47,7 @@ public static class SetupExtensions
         builder.Services.Configure<CdnOptions>(builder.Configuration.GetSection(CdnOptions.SectionName));
         builder.Services.Configure<LinkShorteningOptions>(builder.Configuration.GetSection(LinkShorteningOptions.SectionName));
         builder.Services.Configure<ShipBuilderOptions>(builder.Configuration.GetSection(ShipBuilderOptions.SectionName));
+        builder.Services.Configure<MetricsOptions>(builder.Configuration.GetSection(MetricsOptions.SectionName));
         return builder;
     }
 
